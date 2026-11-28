@@ -9,3 +9,7 @@ sources:
         description: |
           NYC 311 service requests for Dept of Transportation.
           One row per service request.
+      - name: source_nyc_vehicle_collisions
+        description: |
+          NYC Motor Vehicle Collisions 
+          One row per collision.
