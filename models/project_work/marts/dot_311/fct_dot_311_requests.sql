@@ -5,6 +5,7 @@
 -- Connects each request to the shared date, geography,
 -- and complaint type dimensions.
 
+
 WITH stg_311 AS (
     SELECT
         request_id,
@@ -13,68 +14,51 @@ WITH stg_311 AS (
         borough,
         zip,
         complaint_type,
-        descriptor
+        descriptor,
+        status
     FROM {{ ref('stg_nyc_311_dot') }}
 ),
 
--- Connect each request to the shared date dimension
--- using the created date
-created_dates AS (
+joined_dimensions AS (
     SELECT
-        s.*,
-        COALESCE(d.date_key, '-1') AS created_date_key
-    FROM stg_311 s
-    LEFT JOIN {{ ref('dim_date') }} d
-        ON s.created_date = d.full_date
-),
+        c.request_id,
 
--- Connect each request to the date dimension
--- using the closed date
-closed_dates AS (
-    SELECT
-        s.*,
-        COALESCE(d.date_key, '-1') AS closed_date_key
-    FROM created_dates s
-    LEFT JOIN {{ ref('dim_date') }} d
-        ON s.closed_date = d.full_date
-),
+        COALESCE(d_created.date_key, '-1') AS created_date_key,
+        COALESCE(d_closed.date_key, '-1') AS closed_date_key,
+        COALESCE(g.geography_key, '-1') AS geography_key,
+        COALESCE(ct.complaint_type_key, '-1') AS complaint_type_key,
+        COALESCE(s.status_key, '-1') AS status_key,
 
--- Connect each request to the shared geography dimension
-geography AS (
-    SELECT
-        s.*,
-        COALESCE(g.geography_key, '-1') AS geography_key
-    FROM closed_dates s
+        c.created_date,
+        c.closed_date,
+        c.borough,
+        c.zip,
+        c.complaint_type,
+        c.descriptor,
+        c.status,
+
+        ct.complaint_category
+
+    FROM stg_311 c
+
+    LEFT JOIN {{ ref('dim_date') }} d_created
+        ON c.created_date = d_created.full_date
+
+    LEFT JOIN {{ ref('dim_date') }} d_closed
+        ON c.closed_date = d_closed.full_date
+
     LEFT JOIN {{ ref('dim_geography') }} g
-        ON s.borough IS NOT DISTINCT FROM g.borough
-        AND s.zip IS NOT DISTINCT FROM g.zip
-),
+        ON c.borough IS NOT DISTINCT FROM g.borough
+        AND c.zip IS NOT DISTINCT FROM g.zip
 
--- Connect each request to the DOT complaint type dimension
-complaint_types AS (
-    SELECT
-        s.*,
-        COALESCE(c.complaint_type_key, '-1') AS complaint_type_key,
-        c.complaint_category
-    FROM geography s
-    LEFT JOIN {{ ref('dim_complaint_type') }} c
-        ON s.complaint_type = c.complaint_type
-        AND s.descriptor IS NOT DISTINCT FROM c.descriptor
+    LEFT JOIN {{ ref('dim_complaint_type') }} ct
+        ON c.complaint_type = ct.complaint_type
+        AND c.descriptor IS NOT DISTINCT FROM ct.descriptor
+
+    LEFT JOIN {{ ref('dim_request_status') }} s
+        ON TRIM(c.status) = s.status
 )
 
--- Final fact table
-SELECT
-    request_id,
-    created_date_key,
-    closed_date_key,
-    geography_key,
-    complaint_type_key,
-    created_date,
-    closed_date,
-    borough,
-    zip,
-    complaint_type,
-    descriptor,
-    complaint_category
-FROM complaint_types
+SELECT *
+FROM joined_dimensions
 WHERE request_id IS NOT NULL

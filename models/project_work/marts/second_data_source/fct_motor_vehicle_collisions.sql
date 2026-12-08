@@ -2,7 +2,7 @@
 WITH stg_collisions AS (
     SELECT
         collision_id,
-        SAFE_CAST(crash_date AS DATE) AS crash_date,
+        crash_date,
         crash_time,
         borough,
         zip,
@@ -43,6 +43,9 @@ joined_dimensions AS (
 
         COALESCE(d.date_key, '-1') AS crash_date_key,
         COALESCE(g.geography_key, '-1') AS geography_key,
+
+        COALESCE(f1.factor_key, '-1') AS factor_1_key,
+        COALESCE(f2.factor_key, '-1') AS factor_2_key,
 
         c.crash_date,
         c.crash_time,
@@ -85,6 +88,14 @@ joined_dimensions AS (
     LEFT JOIN {{ ref('dim_geography') }} g
         ON c.borough IS NOT DISTINCT FROM g.borough
         AND c.zip IS NOT DISTINCT FROM g.zip
+
+    LEFT JOIN {{ ref('dim_contributing_factor') }} f1
+        ON TRIM(c.contributing_factor_vehicle_1)
+           = f1.contributing_factor
+
+    LEFT JOIN {{ ref('dim_contributing_factor') }} f2
+        ON TRIM(c.contributing_factor_vehicle_2)
+           = f2.contributing_factor
 )
 
 SELECT *
